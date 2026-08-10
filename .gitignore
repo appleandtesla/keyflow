@@ -1,0 +1,20 @@
+# Local media and personal materials
+KeyFlow/初始音乐素材/
+KeyFlow/**/*.mp4
+KeyFlow/**/*.mov
+KeyFlow/**/*.m4v
+KeyFlow/**/*.mp3
+KeyFlow/**/*.m4a
+
+# Local piano soundfont and generated audio assets
+KeyFlow/**/*.sf2
+KeyFlow/UprightPianoKW-small-SF2-20190703/
+
+# Personal app icon / portrait assets
+KeyFlow/Assets.xcassets/AppIcon.appiconset/
+
+# Xcode user state and build products
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.DS_Store

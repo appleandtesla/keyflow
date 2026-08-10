@@ -1,0 +1,24 @@
+{
+  "originHash" : "9b48110b7d208c2da63591b8986cde7a52ba75c3f05865a43d3b35b6b28d6d8f",
+  "pins" : [
+    {
+      "identity" : "audiokit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/AudioKit/AudioKit.git",
+      "state" : {
+        "revision" : "97a35fe04cd8e3d13b8744e1216b8673f825bef6",
+        "version" : "5.7.2"
+      }
+    },
+    {
+      "identity" : "pianokeyboard",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/garynewby/PianoKeyboard.git",
+      "state" : {
+        "revision" : "05e0152c8045e902315fbca4e5f7763ea12f7902",
+        "version" : "1.2.6"
+      }
+    }
+  ],
+  "version" : 3
+}
