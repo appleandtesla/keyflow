@@ -1,4 +1,4 @@
-# KeyFlow 1.0
+# KeyFlow 2.0
 
 KeyFlow is an iPad piano practice app for learning songs from video.
 It combines a focused video player with a responsive on-screen piano keyboard, so learners can watch a lesson and practice along in the same workspace.
@@ -51,6 +51,8 @@ KeyFlow is designed for local practice. Imported videos are copied into the app'
 
 The application source code is released under the MIT License. Third-party packages and soundfont files retain their respective licenses.
 
-## Version 1.0
+## Version 2.0
 
-KeyFlow 1.0 is the first release focused on iPad piano practice and video-based learning. Future improvements will be published as later versions.
+KeyFlow 2.0 is an iPad-focused release with a cleaner practice layout, improved video controls, responsive piano interaction, and a more polished Liquid Glass interface.
+
+See [CHANGELOG.md](CHANGELOG.md) for the release history.

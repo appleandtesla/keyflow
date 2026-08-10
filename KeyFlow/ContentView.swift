@@ -17,7 +17,7 @@ struct ContentView: View {
     @State private var speed = 1.0
     @State private var videoVolume = 0.8
     @State private var isPlaying = false
-    @State private var keyboardVelocity = 127.0
+    @State private var videoOpacity = 1.0
     @State private var keyboardVolume = 1.0
     @State private var player = AVPlayer()
     @State private var keyboard = KeyboardCoordinator()
@@ -30,35 +30,37 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     GeometryReader { geometry in
                     HStack(alignment: .top, spacing: 12) {
-                    GroupBox {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 8) {
+                            Image("AppIcon")
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 30, height: 30)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                            Text("KeyFlow 2.0")
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(.primary)
+                        }
+                        .padding(.bottom, 10)
                         if selectedVideo != nil {
                             VideoPlayer(player: player)
-                                .overlay {
-                                    if !isPlaying {
-                                        ZStack {
-                                            Color.black.opacity(0.28)
-                                            Button { togglePlay() } label: {
-                                                Image(systemName: "play.fill")
-                                                    .font(.title2)
-                                                    .foregroundStyle(.white)
-                                                    .frame(width: 64, height: 64)
-                                                    .background(.regularMaterial, in: Circle())
-                                            }
-                                        }
-                                    }
-                                }
-                                .frame(minHeight: 400, maxHeight: 400)
+                                .frame(minHeight: 440, maxHeight: 440)
+                                .allowsHitTesting(false)
+                                .opacity(videoOpacity)
+                                .animation(.easeInOut(duration: 0.22), value: videoOpacity)
                         }
-                        else { ContentUnavailableView("选择一首练习曲开始", systemImage: "play.rectangle", description: Text("内置素材已准备好，也可以批量导入文件夹")).frame(maxWidth: .infinity, minHeight: 400, maxHeight: 400) }
-                        HStack(spacing: 14) {
+                        else { ContentUnavailableView("选择一首练习曲开始", systemImage: "play.rectangle", description: Text("内置素材已准备好，也可以批量导入文件夹")).frame(maxWidth: .infinity, minHeight: 440, maxHeight: 440) }
+                        Spacer(minLength: 0)
+                        HStack(spacing: 18) {
                             Button { showingFileImporter = true } label: { Image(systemName: "plus") }.buttonStyle(.borderedProminent).help("导入视频")
                             Button { showingFolderImporter = true } label: { Image(systemName: "folder.badge.plus") }.buttonStyle(.bordered).help("批量导入文件夹")
                             Spacer()
-                            Button("从头播放", systemImage: "backward.end.fill") { restartVideo() }
-                            Button(isPlaying ? "暂停" : "播放", systemImage: isPlaying ? "pause.fill" : "play.fill") { togglePlay() }
-                            Button(isLooping ? "单曲循环中" : "单曲循环", systemImage: "repeat") { isLooping.toggle() }.fixedSize()
+                            Button { restartVideo() } label: { Image(systemName: "backward.end.fill").font(.title2.bold()).foregroundStyle(.tint).frame(width: 52, height: 44).background(.regularMaterial, in: Circle()) }.help("从头播放")
+                            Button { togglePlay() } label: { Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.title2.bold()).foregroundStyle(.tint).frame(width: 52, height: 44).background(.regularMaterial, in: Circle()) }.help(isPlaying ? "暂停" : "播放")
+                            Button { isLooping.toggle() } label: { Image(systemName: "repeat").font(.title2.bold()).foregroundStyle(.tint).frame(width: 52, height: 44).background(.regularMaterial, in: Circle()) }.help("单曲循环")
+                                .symbolEffect(.rotate, options: .repeating, isActive: isLooping)
                             Spacer()
-                            Menu("速度 \(speed, specifier: "%.2g")×") { Button("0.5×") { speed = 0.5 }; Button("0.75×") { speed = 0.75 }; Button("1×") { speed = 1.0 }; Button("1.25×") { speed = 1.25 } }
+                            Menu { Button("0.5×") { speed = 0.5 }; Button("0.75×") { speed = 0.75 }; Button("1×") { speed = 1.0 }; Button("1.25×") { speed = 1.25 } } label: { Image(systemName: "speedometer") }.help("播放速度")
                             HStack(spacing: 6) {
                                 Image(systemName: "speaker.wave.2.fill")
                                 Slider(value: $videoVolume, in: 0...1, step: 0.05).frame(width: 130)
@@ -68,32 +70,29 @@ struct ContentView: View {
                                     .frame(width: 44, alignment: .trailing)
                             }
                         }.padding(.top, 8)
-                    }.frame(width: max(0, geometry.size.width * 0.66)).layoutPriority(1)
+                    }.padding(12).frame(width: max(0, geometry.size.width * 0.66), height: 560, alignment: .top).layoutPriority(1)
                         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18))
-                    GroupBox("练习曲目") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("LIST").font(.headline).tracking(1.2)
                         VStack(alignment: .leading, spacing: 8) {
-                            VideoLibraryList(urls: library, selected: selectedVideo, onSelect: open).frame(height: 320)
+                            VideoLibraryList(urls: library, selected: selectedVideo, isPlaying: isPlaying, onSelect: open).frame(height: 450)
                             Spacer(minLength: 0)
                             Divider().padding(.vertical, 4)
                             HStack {
-                                Text("灵敏度").font(.footnote).frame(width: 60, alignment: .leading)
-                                Slider(value: $keyboardVelocity, in: 35...127, step: 1)
-                                Text("\(Int((keyboardVelocity - 35) / 92 * 100))%").font(.caption).monospacedDigit().frame(width: 44, alignment: .trailing)
-                            }
-                            HStack {
                                 Text("键盘音量").font(.footnote).frame(width: 60, alignment: .leading)
-                                Slider(value: $keyboardVolume, in: 0...1)
+                                Slider(value: $keyboardVolume, in: 0...1, step: 0.05)
                                 Text("\(Int(keyboardVolume * 100))%").font(.caption).monospacedDigit().frame(width: 44, alignment: .trailing)
                             }
                         }
-                    }.frame(width: max(0, geometry.size.width * 0.34 - 16), height: 450)
+                    }.padding(12).frame(width: max(0, geometry.size.width * 0.34 - 16), height: 560)
                         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18))
                     }
-                    }.frame(height: 490)
-                    GroupBox {
+                    }.frame(height: 560)
+                    VStack(alignment: .leading, spacing: 0) {
                         PianoKeyboardView(viewModel: keyboard.viewModel, style: ClassicStyle())
                         .frame(height: 230)
                     }
+                    .padding(12)
                     .frame(maxWidth: .infinity, alignment: .top)
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18))
                 }.padding(.horizontal, 12).padding(.top, 8)
@@ -101,8 +100,7 @@ struct ContentView: View {
         }
         .persistentSystemOverlays(.hidden)
         .statusBarHidden(true)
-        .onAppear { loadBundledVideos(); keyboard.velocity = UInt8(keyboardVelocity); PianoSound.shared.volume = Float(keyboardVolume); player.volume = Float(videoVolume) }
-        .onChange(of: keyboardVelocity) { _, value in keyboard.velocity = UInt8(value) }
+        .onAppear { loadBundledVideos(); PianoSound.shared.volume = Float(keyboardVolume); player.volume = Float(videoVolume) }
         .onChange(of: keyboardVolume) { _, value in PianoSound.shared.volume = Float(value) }
         .onChange(of: videoVolume) { _, value in player.volume = Float(value) }
         .onChange(of: speed) { _, value in
@@ -118,12 +116,25 @@ struct ContentView: View {
     }
     private func loadBundledVideos() {
         let bundled = Bundle.main.urls(forResourcesWithExtension: "mp4", subdirectory: nil) ?? []
-        library = bundled.filter { $0.pathComponents.contains("初始音乐素材") || $0.lastPathComponent.contains("YAMAHA MUSIC SCHOOL") }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let imported = (try? FileManager.default.contentsOfDirectory(at: documents, includingPropertiesForKeys: nil))?.filter {
+            ["mp4", "mov", "m4v"].contains($0.pathExtension.lowercased())
+        } ?? []
+        library = Array(Set(bundled.filter { $0.pathComponents.contains("初始音乐素材") || $0.lastPathComponent.contains("YAMAHA MUSIC SCHOOL") } + imported))
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
         if let first = library.first { open(first) }
     }
     private func add(_ urls: [URL]) { let videos = urls.filter { ["mp4","mov","m4v"].contains($0.pathExtension.lowercased()) }; let destination = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]; for url in videos { let target = destination.appendingPathComponent(url.lastPathComponent); if url.startAccessingSecurityScopedResource() { try? FileManager.default.removeItem(at: target); try? FileManager.default.copyItem(at: url, to: target); url.stopAccessingSecurityScopedResource(); library.append(target) } }; if let first = library.last { open(first) } }
     private func importFolder(_ url: URL) { guard url.startAccessingSecurityScopedResource() else { return }; defer { url.stopAccessingSecurityScopedResource() }; let urls = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil).filter { ["mp4","mov","m4v"].contains($0.pathExtension.lowercased()) }) ?? []; add(urls) }
-    private func open(_ url: URL) { player.pause(); isPlaying = false; selectedVideo = url; player = AVPlayer(url: url); player.actionAtItemEnd = isLooping ? .none : .pause }
+    private func open(_ url: URL) {
+        player.pause()
+        isPlaying = false
+        videoOpacity = 0.35
+        selectedVideo = url
+        player = AVPlayer(url: url)
+        player.actionAtItemEnd = isLooping ? .none : .pause
+        withAnimation(.easeInOut(duration: 0.22)) { videoOpacity = 1.0 }
+    }
     private func restartVideo() { player.seek(to: .zero); player.playImmediately(atRate: Float(speed)); isPlaying = true }
     private func togglePlay() { if isPlaying { player.pause(); isPlaying = false } else { player.playImmediately(atRate: Float(speed)); isPlaying = true } }
 }
@@ -131,6 +142,7 @@ struct ContentView: View {
 struct VideoLibraryList: View {
     let urls: [URL]
     let selected: URL?
+    let isPlaying: Bool
     let onSelect: (URL) -> Void
     var body: some View {
         ScrollView { VStack(spacing: 0) { ForEach(urls, id: \.self) { url in
@@ -140,11 +152,16 @@ struct VideoLibraryList: View {
                         .foregroundStyle(selected == url ? .green : .secondary)
                     Text(url.deletingPathExtension().lastPathComponent).lineLimit(2)
                     Spacer()
-                    if selected == url { Image(systemName: "waveform").foregroundStyle(.tint) }
+                    if selected == url {
+                        Image(systemName: "waveform")
+                            .foregroundStyle(.tint)
+                            .symbolEffect(.variableColor.iterative, options: .repeating, isActive: isPlaying)
+                    }
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 8)
                 .background(selected == url ? Color.accentColor.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 10))
+                .animation(.easeInOut(duration: 0.18), value: selected)
             }.buttonStyle(.plain)
             Divider()
         } } }
@@ -175,7 +192,13 @@ final class PianoSound {
         sampler.play(noteNumber: note, velocity: velocity, channel: 0)
     }
     func stop(_ note: UInt8) { sampler.stop(noteNumber: note, channel: 0) }
-    var volume: Float { get { sampler.volume } set { sampler.volume = newValue } }
+    var volume: Float {
+        get { sampler.volume }
+        set {
+            // Use a perceptual curve so the percentage matches how loud it feels.
+            sampler.volume = min(1, max(0, newValue * newValue))
+        }
+    }
 }
 
 struct PianoKey: View {
