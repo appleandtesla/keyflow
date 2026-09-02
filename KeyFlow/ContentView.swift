@@ -18,8 +18,13 @@ struct ContentView: View {
     @State private var videoVolume = 0.8
     @State private var isPlaying = false
     @State private var videoOpacity = 1.0
-    @State private var keyboardVolume = 1.0
     @State private var player = AVPlayer()
+    @State private var practiceCounts: [String: Int] = UserDefaults.standard.dictionary(forKey: "KeyFlow.practiceCounts") as? [String: Int] ?? [:]
+    @State private var countdownEnd: Date?
+    @State private var countdownRemaining: TimeInterval?
+    @State private var countdownPaused = false
+    @State private var showingCountdownOptions = false
+    @State private var countdownMessage = false
     @State private var keyboard = KeyboardCoordinator()
     private let notes = ["C", "D", "E", "F", "G", "A", "B", "C", "D", "E", "F", "G", "A"]
     private let blackPositions: [(Int, String)] = [(0,"C♯"),(1,"D♯"),(3,"F♯"),(4,"G♯"),(5,"A♯"),(7,"C♯"),(8,"D♯"),(10,"F♯"),(11,"G♯")]
@@ -32,7 +37,7 @@ struct ContentView: View {
                     HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 8) {
-                            Image("AppIcon")
+                            Image("KeyFlowIcon")
                                 .resizable()
                                 .scaledToFill()
                                 .frame(width: 30, height: 30)
@@ -57,8 +62,6 @@ struct ContentView: View {
                             Spacer()
                             Button { restartVideo() } label: { Image(systemName: "backward.end.fill").font(.title2.bold()).foregroundStyle(.tint).frame(width: 52, height: 44).background(.regularMaterial, in: Circle()) }.help("从头播放")
                             Button { togglePlay() } label: { Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.title2.bold()).foregroundStyle(.tint).frame(width: 52, height: 44).background(.regularMaterial, in: Circle()) }.help(isPlaying ? "暂停" : "播放")
-                            Button { isLooping.toggle() } label: { Image(systemName: "repeat").font(.title2.bold()).foregroundStyle(.tint).frame(width: 52, height: 44).background(.regularMaterial, in: Circle()) }.help("单曲循环")
-                                .symbolEffect(.rotate, options: .repeating, isActive: isLooping)
                             Spacer()
                             Menu { Button("0.5×") { speed = 0.5 }; Button("0.75×") { speed = 0.75 }; Button("1×") { speed = 1.0 }; Button("1.25×") { speed = 1.25 } } label: { Image(systemName: "speedometer") }.help("播放速度")
                             HStack(spacing: 6) {
@@ -72,17 +75,23 @@ struct ContentView: View {
                         }.padding(.top, 8)
                     }.padding(12).frame(width: max(0, geometry.size.width * 0.66), height: 560, alignment: .top).layoutPriority(1)
                         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18))
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("LIST").font(.headline).tracking(1.2)
-                        VStack(alignment: .leading, spacing: 8) {
-                            VideoLibraryList(urls: library, selected: selectedVideo, isPlaying: isPlaying, onSelect: open).frame(height: 450)
-                            Spacer(minLength: 0)
-                            Divider().padding(.vertical, 4)
-                            HStack {
-                                Text("键盘音量").font(.footnote).frame(width: 60, alignment: .leading)
-                                Slider(value: $keyboardVolume, in: 0...1, step: 0.05)
-                                Text("\(Int(keyboardVolume * 100))%").font(.caption).monospacedDigit().frame(width: 44, alignment: .trailing)
-                            }
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("LIST")
+                            .font(.headline)
+                            .tracking(1.2)
+                            .frame(height: 30, alignment: .center)
+                        Divider()
+                            .padding(.bottom, 8)
+                        VStack(alignment: .leading, spacing: 0) {
+                            VideoLibraryList(urls: library, selected: selectedVideo, isPlaying: isPlaying, practiceCounts: practiceCounts, onSelect: { url in
+                                if selectedVideo == url {
+                                    togglePlay()
+                                } else {
+                                    open(url)
+                                }
+                            })
+                                .padding(.top, 0)
+                                .frame(maxHeight: .infinity)
                         }
                     }.padding(12).frame(width: max(0, geometry.size.width * 0.34 - 16), height: 560)
                         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18))
@@ -100,8 +109,98 @@ struct ContentView: View {
         }
         .persistentSystemOverlays(.hidden)
         .statusBarHidden(true)
-        .onAppear { loadBundledVideos(); PianoSound.shared.volume = Float(keyboardVolume); player.volume = Float(videoVolume) }
-        .onChange(of: keyboardVolume) { _, value in PianoSound.shared.volume = Float(value) }
+        .overlay(alignment: .topTrailing) {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                HStack(spacing: 6) {
+                    HStack(spacing: 0) {
+                        Text(clockPart(context.date, .hour))
+                        Text(":").opacity(clockSecond(context.date) % 2 == 0 ? 1 : 0.25)
+                        Text(clockPart(context.date, .minute))
+                        Text(":").opacity(clockSecond(context.date) % 2 == 0 ? 1 : 0.25)
+                        Text(clockPart(context.date, .second))
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .monospacedDigit()
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .frame(width: 68, alignment: .center)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
+                    .background(Color.orange.opacity(0.92), in: Capsule())
+                    .foregroundStyle(.white)
+                    .shadow(color: .orange.opacity(0.25), radius: 6, y: 2)
+                    if countdownEnd != nil || countdownPaused {
+                        Button {
+                            toggleCountdownPause(at: context.date)
+                        } label: {
+                            Text(countdownText(at: context.date))
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: true)
+                                .foregroundStyle(countdownColor(at: context.date))
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .frame(width: 68, height: 30)
+                        }
+                        .buttonStyle(.plain)
+                        .contentShape(Capsule())
+                        .background(Color.orange.opacity(0.92), in: Capsule())
+                        .overlay(Capsule().stroke(Color.white.opacity(0.75), lineWidth: 1))
+                        .shadow(color: Color.black.opacity(0.14), radius: 8, y: 4)
+                    }
+                    Button {
+                        showingCountdownOptions = true
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "timer")
+                            Text("计时")
+                        }
+                            .font(.system(size: 14, weight: .semibold))
+                            .fixedSize(horizontal: true, vertical: true)
+                            .frame(width: 68, height: 30)
+                    }
+                    .buttonStyle(.plain)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.7), lineWidth: 1))
+                    .contentShape(Capsule())
+                    .zIndex(10)
+                    .confirmationDialog("设置倒计时", isPresented: $showingCountdownOptions, titleVisibility: .visible) {
+                        ForEach([1, 5, 10, 15, 30, 60], id: \.self) { minutes in
+                            Button("\(minutes)分") { startCountdown(minutes: minutes) }
+                        }
+                        if countdownEnd != nil || countdownPaused {
+                            Button(countdownPaused ? "继续" : "暂停") { toggleCountdownPause(at: context.date) }
+                            Button("取消倒计时", role: .destructive) {
+                                countdownEnd = nil
+                                countdownRemaining = nil
+                                countdownPaused = false
+                            }
+                        }
+                        Button("关闭", role: .cancel) {}
+                    }
+                }
+                .fixedSize(horizontal: true, vertical: true)
+                .frame(height: 30, alignment: .top)
+                .clipped()
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.primary)
+                .shadow(color: Color.white.opacity(0.9), radius: 3)
+                .shadow(color: Color.black.opacity(0.18), radius: 1)
+                .safeAreaPadding(.top, 0)
+                .padding(.trailing, 16)
+                .offset(y: 15)
+                .onChange(of: context.date) { _, date in
+                    if let end = countdownEnd, date >= end {
+                        countdownEnd = nil
+                        player.pause()
+                        isPlaying = false
+                        countdownMessage = true
+                    }
+                }
+            }
+        }
+        .alert("倒计时结束", isPresented: $countdownMessage) { Button("好的", role: .cancel) {} }
+        .onAppear { resetPracticeCountsForCurrentBuild(); loadBundledVideos(); PianoSound.shared.volume = 1.0; player.volume = Float(videoVolume) }
         .onChange(of: videoVolume) { _, value in player.volume = Float(value) }
         .onChange(of: speed) { _, value in
             if isPlaying { player.rate = Float(value) }
@@ -115,13 +214,32 @@ struct ContentView: View {
         .fileImporter(isPresented: $showingFolderImporter, allowedContentTypes: [.folder]) { result in if case .success(let url) = result { importFolder(url) } }
     }
     private func loadBundledVideos() {
+        // The built-in library is the app's bundled MP4 collection.  Do not
+        // depend on a filename suffix here: the files are intentionally named
+        // with the song title only.
         let bundled = Bundle.main.urls(forResourcesWithExtension: "mp4", subdirectory: nil) ?? []
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let imported = (try? FileManager.default.contentsOfDirectory(at: documents, includingPropertiesForKeys: nil))?.filter {
             ["mp4", "mov", "m4v"].contains($0.pathExtension.lowercased())
         } ?? []
-        library = Array(Set(bundled.filter { $0.pathComponents.contains("初始音乐素材") || $0.lastPathComponent.contains("YAMAHA MUSIC SCHOOL") } + imported))
-            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        let lessonOrder = [
+            "あたらしいひの はじまりだ！", "あつまれ！たんけんたい", "ごきげんぞうさん",
+            "しゅっぱつのあさ", "だいすきなパン", "かえるのうた", "ぼくはおうさま！",
+            "すてきなくつやさん", "シャムネコきょうだい", "まほうのじゅうたん",
+            "つなひきぞうさん", "くじらのくしゃみ", "またあおうね！", "いちごのメヌエット",
+            "はとどけい", "ハッピーマーチ！", "きつつきさん", "ジェットコースター",
+            "ボールあそび", "ちいさなコックさん", "メリーさんのひつじ", "カルガモのさんぽ",
+            "カンガルーはおやこでピョンピョン", "やまへいこう", "ぶんぶんぶん", "まりなげ",
+            "コスモス", "いけのあめ", "あかいバラ", "雷鳴と稲妻"
+        ]
+        library = Array(Set(bundled + imported)).sorted { lhs, rhs in
+            let leftName = lhs.deletingPathExtension().lastPathComponent.precomposedStringWithCanonicalMapping
+            let rightName = rhs.deletingPathExtension().lastPathComponent.precomposedStringWithCanonicalMapping
+            let leftIndex = lessonOrder.firstIndex(of: leftName) ?? lessonOrder.count
+            let rightIndex = lessonOrder.firstIndex(of: rightName) ?? lessonOrder.count
+            if leftIndex != rightIndex { return leftIndex < rightIndex }
+            return leftName.localizedStandardCompare(rightName) == .orderedAscending
+        }
         if let first = library.first { open(first) }
     }
     private func add(_ urls: [URL]) { let videos = urls.filter { ["mp4","mov","m4v"].contains($0.pathExtension.lowercased()) }; let destination = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]; for url in videos { let target = destination.appendingPathComponent(url.lastPathComponent); if url.startAccessingSecurityScopedResource() { try? FileManager.default.removeItem(at: target); try? FileManager.default.copyItem(at: url, to: target); url.stopAccessingSecurityScopedResource(); library.append(target) } }; if let first = library.last { open(first) } }
@@ -135,14 +253,91 @@ struct ContentView: View {
         player.actionAtItemEnd = isLooping ? .none : .pause
         withAnimation(.easeInOut(duration: 0.22)) { videoOpacity = 1.0 }
     }
-    private func restartVideo() { player.seek(to: .zero); player.playImmediately(atRate: Float(speed)); isPlaying = true }
-    private func togglePlay() { if isPlaying { player.pause(); isPlaying = false } else { player.playImmediately(atRate: Float(speed)); isPlaying = true } }
+    private func recordPractice() {
+        guard let selectedVideo else { return }
+        let key = selectedVideo.lastPathComponent
+        practiceCounts[key, default: 0] += 1
+        UserDefaults.standard.set(practiceCounts, forKey: "KeyFlow.practiceCounts")
+    }
+    private func resetPracticeCountsForCurrentBuild() {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+        let marker = "\(version)-\(build)"
+        let defaults = UserDefaults.standard
+        if defaults.string(forKey: "KeyFlow.practiceCountsResetMarker") != marker {
+            practiceCounts = [:]
+            defaults.removeObject(forKey: "KeyFlow.practiceCounts")
+            defaults.set(marker, forKey: "KeyFlow.practiceCountsResetMarker")
+        }
+    }
+    private func startCountdown(minutes: Int) {
+        countdownEnd = Date().addingTimeInterval(TimeInterval(minutes * 60))
+        countdownRemaining = nil
+        countdownPaused = false
+    }
+    private func countdownText(at date: Date) -> String {
+        guard let end = countdownEnd else { return "倒计时" }
+        let remaining = max(0, Int(end.timeIntervalSince(date)))
+        return String(format: "%02d:%02d", remaining / 60, remaining % 60)
+    }
+    private func toggleCountdownPause(at date: Date) {
+        if countdownPaused {
+            countdownEnd = date.addingTimeInterval(countdownRemaining ?? 0)
+            countdownRemaining = nil
+            countdownPaused = false
+        } else if let end = countdownEnd {
+            countdownRemaining = max(0, end.timeIntervalSince(date))
+            countdownEnd = nil
+            countdownPaused = true
+        }
+    }
+    private func countdownColor(at date: Date) -> Color {
+        let seconds = countdownPaused ? Int(countdownRemaining ?? 0) : Int((countdownEnd ?? date).timeIntervalSince(date))
+        return seconds <= 10 ? .red : (seconds <= 60 ? .orange : .primary)
+    }
+    private enum ClockPart { case hour, minute, second }
+    private func clockPart(_ date: Date, _ part: ClockPart) -> String {
+        let components = Calendar.current.dateComponents([.hour, .minute, .second], from: date)
+        switch part {
+        case .hour: return String(format: "%02d", components.hour ?? 0)
+        case .minute: return String(format: "%02d", components.minute ?? 0)
+        case .second: return String(format: "%02d", components.second ?? 0)
+        }
+    }
+    private func clockSecond(_ date: Date) -> Int {
+        Calendar.current.component(.second, from: date)
+    }
+    private func restartVideo() { player.seek(to: .zero); player.playImmediately(atRate: Float(speed)); isPlaying = true; recordPractice() }
+    private func togglePlay() { if isPlaying { player.pause(); isPlaying = false } else { player.playImmediately(atRate: Float(speed)); isPlaying = true; recordPractice() } }
+}
+
+struct DropletShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let top = CGPoint(x: rect.midX, y: rect.minY)
+        path.move(to: top)
+        path.addCurve(to: CGPoint(x: rect.maxX, y: rect.midY * 1.08),
+                      control1: CGPoint(x: rect.maxX * 0.88, y: rect.minY + rect.height * 0.18),
+                      control2: CGPoint(x: rect.maxX, y: rect.height * 0.43))
+        path.addCurve(to: CGPoint(x: rect.midX, y: rect.maxY),
+                      control1: CGPoint(x: rect.maxX * 0.94, y: rect.maxY * 0.92),
+                      control2: CGPoint(x: rect.midX + rect.width * 0.18, y: rect.maxY))
+        path.addCurve(to: CGPoint(x: rect.minX, y: rect.midY * 1.08),
+                      control1: CGPoint(x: rect.midX - rect.width * 0.18, y: rect.maxY),
+                      control2: CGPoint(x: rect.minX * 1.06, y: rect.maxY * 0.92))
+        path.addCurve(to: top,
+                      control1: CGPoint(x: rect.minX, y: rect.height * 0.43),
+                      control2: CGPoint(x: rect.width * 0.12, y: rect.minY + rect.height * 0.18))
+        path.closeSubpath()
+        return path
+    }
 }
 
 struct VideoLibraryList: View {
     let urls: [URL]
     let selected: URL?
     let isPlaying: Bool
+    let practiceCounts: [String: Int]
     let onSelect: (URL) -> Void
     var body: some View {
         ScrollView { VStack(spacing: 0) { ForEach(urls, id: \.self) { url in
@@ -152,6 +347,12 @@ struct VideoLibraryList: View {
                         .foregroundStyle(selected == url ? .green : .secondary)
                     Text(url.deletingPathExtension().lastPathComponent).lineLimit(2)
                     Spacer()
+                    if let count = practiceCounts[url.lastPathComponent], count > 0 {
+                        Text("练习 \(count) 次")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
                     if selected == url {
                         Image(systemName: "waveform")
                             .foregroundStyle(.tint)

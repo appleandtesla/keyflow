@@ -12,6 +12,7 @@ KeyFlow/UprightPianoKW-small-SF2-20190703/
 
 # Personal app icon / portrait assets
 KeyFlow/Assets.xcassets/AppIcon.appiconset/
+KeyFlow/Assets.xcassets/KeyFlowIcon.imageset/
 
 # Xcode user state and build products
 DerivedData/
